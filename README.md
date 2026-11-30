@@ -48,6 +48,12 @@ Le credenziali e le impostazioni possono essere passate tramite **variabili d'am
 | `CLASSEVIVA_TRANSPORT` | No | `stdio` | Trasporto MCP: `stdio`, `streamable-http`, `sse` |
 | `CLASSEVIVA_HOST` | No | `127.0.0.1` | Host per trasporti HTTP/SSE |
 | `CLASSEVIVA_PORT` | No | `8000` | Porta per trasporti HTTP/SSE |
+| `CLASSEVIVA_MCP_AUTH_TOKEN` | Sì (HTTP/SSE) | — | Token Bearer (`>=32` caratteri) per autenticare `/mcp` (supporta più token separati da virgola) |
+| `CLASSEVIVA_PUBLIC_URL` | Consigliata (HTTP) | — | URL pubblico HTTPS (es. `https://app.example.com`), configura automaticamente protezione DNS rebinding |
+| `CLASSEVIVA_ALLOWED_HOSTS` | No | — | Host extra consentiti (separati da virgola) |
+| `CLASSEVIVA_ALLOWED_ORIGINS` | No | `https://claude.ai` + locale | Origin extra consentite (separate da virgola) |
+| `CLASSEVIVA_RATE_LIMIT_RPM` | No | `60` | Limite richieste/minuto per IP su HTTP/SSE |
+| `CLASSEVIVA_TRUST_PROXY` | No | `0` | Imposta `1` dietro reverse proxy HTTPS (Railway, Render, Fly.io, Cloudflare Tunnel) |
 
 Ordine di precedenza per le configurazioni:
 1. Flag CLI (`--archive-dir`, `--env-file`, `--cache-ttl`, `--transport`, `--host`, `--port`)
@@ -150,15 +156,36 @@ CLASSEVIVA_ARCHIVE_DIR = "/percorso/cartella/ClasseViva"
 }
 ```
 
-#### Modalità `streamable-http` (opzionale per client remoti o HTTP)
+#### Modalità `streamable-http` sicura (URL HTTPS per Claude remoto / OpenBot / Docker)
 
-```sh
-CLASSEVIVA_USERNAME="TUO_USERNAME" \
-CLASSEVIVA_PASSWORD="TUA_PASSWORD" \
-classeviva-mcp --transport streamable-http --host 127.0.0.1 --port 8000
-```
+Per qualsiasi trasporto HTTP/SSE il server è **fail-closed**: rifiuta l'avvio senza `CLASSEVIVA_MCP_AUTH_TOKEN` (minimo 32 caratteri), abilita la protezione **DNS rebinding**, imposta gli header HTTP di sicurezza (`HSTS`, `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`, `Cache-Control: no-store`) e applica il **rate limiting** per IP (`60 req/min` predefinito).
 
-Endpoint MCP esposto localmente: `http://127.0.0.1:8000/mcp`.
+1. Genera un token Bearer crittograficamente sicuro:
+   ```sh
+   classeviva-mcp --generate-token
+   ```
+2. Avvia il server in modalità HTTP sicura (es. dietro Cloudflare Tunnel, Railway, Render o Fly.io):
+   ```sh
+   CLASSEVIVA_USERNAME="TUO_USERNAME" \
+   CLASSEVIVA_PASSWORD="TUA_PASSWORD" \
+   CLASSEVIVA_MCP_AUTH_TOKEN="<TOKEN_GENERATO>" \
+   CLASSEVIVA_PUBLIC_URL="https://tuo-dominio.example.com" \
+   CLASSEVIVA_TRUST_PROXY=1 \
+   classeviva-mcp --transport streamable-http --host 127.0.0.1 --port 8000
+   ```
+   Endpoint MCP: `https://tuo-dominio.example.com/mcp` con header `Authorization: Bearer <TOKEN_GENERATO>`.
+   Healthcheck (senza dati sensibili): `GET /healthz` → `{"ok": true}`.
+
+3. **Deploy con Docker** (container non-root hardened incluso in `Dockerfile`):
+   ```sh
+   docker build -t classeviva-mcp .
+   docker run -p 8000:8000 \
+     -e CLASSEVIVA_USERNAME="TUO_USERNAME" \
+     -e CLASSEVIVA_PASSWORD="TUA_PASSWORD" \
+     -e CLASSEVIVA_MCP_AUTH_TOKEN="<TOKEN_GENERATO>" \
+     -e CLASSEVIVA_PUBLIC_URL="https://tuo-dominio.example.com" \
+     classeviva-mcp
+   ```
 
 > [!NOTE]
 > In modalità predefinita (`stdio`), il server non apre alcuna porta di rete.
