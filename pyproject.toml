@@ -1,0 +1,28 @@
+[project]
+name = "classeviva-mcp"
+version = "1.0.0"
+description = "Server MCP generale per il registro elettronico ClasseViva (Spaggiari)"
+readme = "README.md"
+requires-python = ">=3.11"
+keywords = ["mcp", "classeviva", "spaggiari", "model-context-protocol", "school"]
+dependencies = [
+    "mcp>=1,<2",
+    "requests>=2.32,<3",
+    "python-dotenv>=1,<2",
+]
+
+[project.scripts]
+classeviva-mcp = "classeviva_mcp.server:main"
+
+[dependency-groups]
+dev = ["pytest>=8,<10", "pypdf>=6,<8"]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/classeviva_mcp"]
+
+[tool.pytest.ini_options]
+pythonpath = ["src"]
